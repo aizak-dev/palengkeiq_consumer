@@ -1,0 +1,26 @@
+name: palengkeiq_consumer
+description: PalengkeIQ consumer market information application.
+publish_to: 'none'
+version: 1.0.0+1
+environment:
+  sdk: ^3.13.3
+dependencies:
+  palengkeiq_ui:
+    path: ../packages/palengkeiq_ui
+  flutter:
+    sdk: flutter
+  http: ^1.6.0
+  flutter_secure_storage: ^11.1.1
+  image_picker: ^1.2.3
+  flutter_svg: ^2.3.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/commodities/
+    - assets/images/consumer-hero.png
+    - assets/icons/
+
