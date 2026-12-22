@@ -144,7 +144,11 @@ class AccountScreen extends StatelessWidget {
             'check',
             'My reports',
             null,
-            () => sheet(context, ReportsPanel(store: s), showCloseButton: false),
+            () => sheet(
+              context,
+              ReportsPanel(store: s, onSignIn: onGuestSignIn),
+              showCloseButton: false,
+            ),
             divider: false,
           ),
         ]),
@@ -1031,7 +1035,10 @@ class NotificationsPanel extends StatelessWidget {
                 ),
                 if (onSignIn != null) ...[
                   const SizedBox(height: 12),
-                  Primary('Sign in', onSignIn!),
+                  Primary('Sign in', () {
+                    Navigator.pop(context);
+                    onSignIn!();
+                  }),
                 ],
               ],
             ),
@@ -1656,7 +1663,13 @@ class _ReportInfoRow extends StatelessWidget {
 
 class ReportsPanel extends StatefulWidget {
   final ConsumerStore store;
-  const ReportsPanel({super.key, required this.store});
+  final VoidCallback? onSignIn;
+
+  const ReportsPanel({
+    super.key,
+    required this.store,
+    this.onSignIn,
+  });
 
   @override
   State<ReportsPanel> createState() => _ReportsPanelState();
@@ -1698,11 +1711,12 @@ class _ReportsPanelState extends State<ReportsPanel> {
         const Note('Sign in to view your report history.'),
         Primary(
           'Sign in',
-          () => sheet(context, AuthPanel(store: widget.store)).then((_) {
-            if (mounted && widget.store.signedIn) {
-              setState(() => records = _load());
-            }
-          }),
+          widget.onSignIn == null
+              ? null
+              : () {
+                  Navigator.pop(context);
+                  widget.onSignIn!();
+                },
         ),
       ] else ...[
         const SizedBox(height: 8),

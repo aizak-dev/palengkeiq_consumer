@@ -824,7 +824,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   ),
                   Primary(
                     'Sign in or create account',
-                    () => sheet(context, AuthPanel(store: s)),
+                    widget.onGuestSignIn,
                   ),
                 ],
               ),
