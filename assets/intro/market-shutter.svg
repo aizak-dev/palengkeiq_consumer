@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="market-drawing" viewBox="0 0 480 300" fill="none" aria-hidden="true">
+          <g class="scene-art">
+            <g class="stall-shutter">
+              <rect x="130" y="171" width="179" height="42" rx="3" fill="#e4d1b8" />
+              <path d="M136 180h167M136 190h167M136 200h167" stroke="#c9b18f" stroke-width="2" />
+              <rect x="210" y="193" width="20" height="5" rx="2.5" fill="#b89973" />
+            </g>
+            </g>
+        </svg>

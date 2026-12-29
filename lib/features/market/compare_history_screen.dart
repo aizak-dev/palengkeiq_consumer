@@ -64,11 +64,11 @@ class CompareCommoditySummary extends StatelessWidget {
                   Row(
                     children: [
                       SizedBox(
-                        width: 70,
+                        width: 82,
                         child: CommodityVisual(
                           commodity: commodity,
-                          height: 50,
-                          radius: 8,
+                          height: 60,
+                          radius: 10,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -82,11 +82,11 @@ class CompareCommoditySummary extends StatelessWidget {
             : Row(
                 children: [
                   SizedBox(
-                    width: 86,
+                    width: 98,
                     child: CommodityVisual(
                       commodity: commodity,
-                      height: 53,
-                      radius: 8,
+                      height: 64,
+                      radius: 10,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -120,24 +120,33 @@ class CompareVendorPriceRow extends StatelessWidget {
     final vendor = store.vendor(offer.vendorId);
     final actual = store.commodity(offer.commodityId) ?? commodity;
     final difference = lowest == null ? null : offer.price! - lowest!;
+    final isLowest = difference == 0;
+    final radius = BorderRadius.circular(12);
     return Column(
       children: [
+        const SizedBox(height: 4),
         InkWell(
+          borderRadius: radius,
           onTap: vendor == null ? null : () => openVendor(context, store, vendor),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Ink(
+            decoration: isLowest
+                ? BoxDecoration(
+                    color: lowestPriceBackground,
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: lowestPriceColor.withValues(alpha: .25),
+                    ),
+                  )
+                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: orangeLight,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Glyph('stall', size: 22),
+                VendorProfilePhoto(
+                  store: store,
+                  vendor: vendor,
+                  size: 60,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   flex: 3,
                   child: Column(
@@ -164,12 +173,12 @@ class CompareVendorPriceRow extends StatelessWidget {
                         ]),
                         textAlign: TextAlign.right,
                       ),
-                      if (difference == 0)
+                      if (isLowest)
                         Container(
                           margin: const EdgeInsets.only(top: 3),
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
-                            color: lowestPriceBackground,
+                            color: surfaceColor,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text('Lowest price',
@@ -201,7 +210,10 @@ class CompareVendorPriceRow extends StatelessWidget {
             ),
           ),
         ),
-        const Divider(height: 1),
+        if (isLowest)
+          const SizedBox(height: 4)
+        else
+          const Divider(height: 1),
       ],
     );
   }

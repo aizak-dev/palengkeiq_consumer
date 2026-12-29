@@ -16,7 +16,17 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
       storage = storage ?? const FlutterSecureStorage();
   List<Commodity> commodities = [];
   List<Vendor> vendors = [];
-  List<Offer> offers = [];
+  List<Offer> _offers = [];
+
+  List<Offer> get offers {
+    final now = DateTime.now();
+    return _offers.where((offer) => !offer.isStale(now)).toList();
+  }
+
+  set offers(List<Offer> value) {
+    _offers = value;
+    if (_observingLifecycle) _scheduleOfferExpiry();
+  }
   List<String> categories = [];
   Json? user;
   bool initialized = false;
@@ -27,6 +37,7 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
   Json local = {};
   int _notificationRequestId = 0;
   Timer? _freshness;
+  Timer? _offerExpiry;
   DateTime? _lastMarketRefresh;
   bool _visibilityRefreshInFlight = false;
   bool _observingLifecycle = false;
@@ -155,6 +166,25 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  void _scheduleOfferExpiry() {
+    _offerExpiry?.cancel();
+    final now = DateTime.now();
+    DateTime? nextExpiry;
+    for (final offer in _offers) {
+      final deadline = offer.expires;
+      if (deadline != null &&
+          deadline.isAfter(now) &&
+          (nextExpiry == null || deadline.isBefore(nextExpiry))) {
+        nextExpiry = deadline;
+      }
+    }
+    if (nextExpiry == null) return;
+    _offerExpiry = Timer(nextExpiry.difference(now), () {
+      _scheduleOfferExpiry();
+      notifyListeners();
+    });
+  }
+
   void _refreshMarketIfDue() {
     final now = DateTime.now();
     // An empty feed can gain listings when vendors publish or clear verification.
@@ -196,11 +226,14 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
       final commoditiesById = {
         for (final commodity in commodityCatalog) commodity.id: commodity,
       };
+      final now = DateTime.now();
       final postedOffers = (results[1] as List<Json>)
           .map(Offer.new)
           .where((offer) {
             final commodity = commoditiesById[offer.commodityId];
-            return commodity != null && offer.supportsSellingBasisFor(commodity);
+            return commodity != null &&
+                !offer.isStale(now) &&
+                offer.supportsSellingBasisFor(commodity);
           })
           .toList();
       final postedCommodityIds = postedOffers.map((o) => o.commodityId).toSet();
@@ -374,11 +407,11 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<Uint8List> listingVendorImage(Offer offer) async {
-    final attachmentId = offer.vendorImageAttachmentId;
-    if (attachmentId == null) {
+    final path = offer.vendorImagePath;
+    if (path == null) {
       throw ApiException(404, 'This listing has no vendor-uploaded image.');
     }
-    return api.bytes('listings/${offer.id}/image/$attachmentId');
+    return api.bytes(path);
   }
 
   Future<void> favorite(String id) async {
@@ -476,11 +509,15 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> changePassword(String current, String password, String confirmation) async {
     if (!signedIn) throw ApiException(401, 'Sign in to change your password.');
-    await api.request('password', method: 'PATCH', data: {
+    final result = await api.request('password', method: 'PATCH', data: {
       'current_password': current,
       'password': password,
       'password_confirmation': confirmation,
     });
+    if (result['user'] is Map) {
+      user = (result['user'] as Map).cast<String, dynamic>();
+      notifyListeners();
+    }
   }
 
   Future<void> saveProfile(Json data) async {
@@ -500,6 +537,7 @@ class ConsumerStore extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _freshness?.cancel();
+    _offerExpiry?.cancel();
     if (_observingLifecycle) WidgetsBinding.instance.removeObserver(this);
     api.client.close();
     super.dispose();

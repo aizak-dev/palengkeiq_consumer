@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="market-drawing" viewBox="0 0 480 300" fill="none" aria-hidden="true">
+          <g class="scene-art">
+            <path class="ground" d="M54 254h370" stroke="#d5cbbd" stroke-width="2" stroke-linecap="round" />
+            <path d="M75 241c-8-5-12-13-10-23 10 0 18 7 18 18M405 243c11-9 15-18 12-31-13 3-20 12-19 24" stroke="#bbc3a2" stroke-width="2" stroke-linecap="round" />
+            <path class="stall-frame" d="M131 141V251M307 141V251M124 116h190" stroke="#a47a52" stroke-width="6" stroke-linecap="round" />
+            <g class="stall-canopy">
+              <path d="m134 106-22 44h214l-22-44Z" fill="#fff1e7" stroke="#a9340a" stroke-width="2" stroke-linejoin="round" />
+              <path d="m134 106-22 44h35l15-44Zm57 0-7 44h35v-44Zm57 0 7 44h35l-15-44Zm56 0 22 44h-1l-22-44Z" fill="#a9340a" />
+              <path d="M112 150v9c0 18 35 18 35 0 0 18 37 18 37 0 0 18 35 18 35 0 0 18 36 18 36 0 0 18 35 18 35 0 0 18 36 18 36 0v-9" fill="#a9340a" stroke="#a9340a" stroke-width="2" />
+              <path d="M147 150v9c0 18 37 18 37 0v-9M219 150v9c0 18 36 18 36 0v-9M290 150v9c0 18 36 18 36 0v-9" fill="#fbf3e5" />
+            </g>
+            <g class="stall-counter">
+              <rect x="122" y="215" width="195" height="38" rx="5" fill="#c59a6c" />
+              <rect x="116" y="213" width="207" height="8" rx="4" fill="#a77d52" />
+              <path d="M137 231h165M137 242h165" stroke="#b1875c" stroke-width="2" stroke-linecap="round" />
+              <rect x="199" y="224" width="42" height="22" rx="4" fill="#f8eddb" />
+              <path d="m211 235 6 5 12-12" stroke="#8b9a63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </g>
+            </g>
+        </svg>

@@ -13,6 +13,7 @@ dependencies:
   flutter_secure_storage: ^11.1.1
   image_picker: ^1.2.3
   flutter_svg: ^2.3.0
+  google_sign_in: 7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -23,4 +24,5 @@ flutter:
     - assets/commodities/
     - assets/images/consumer-hero.png
     - assets/icons/
+    - assets/intro/
 

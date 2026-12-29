@@ -233,7 +233,7 @@ class _DashboardShellState extends State<DashboardShell> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: type(
-                              13,
+                              14,
                               color: muted,
                               weight: FontWeight.w600,
                             ),
@@ -261,10 +261,10 @@ class _DashboardShellState extends State<DashboardShell> {
           TextField(
             readOnly: true,
             onTap: () => go(1),
-            style: type(13),
+            style: type(14),
             decoration: InputDecoration(
               hintText: 'Search commodities or vendors',
-              hintStyle: type(13, color: muted),
+              hintStyle: type(14, color: muted),
               prefixIcon: const Icon(Icons.search, size: 19, color: muted),
               filled: true,
               fillColor: surfaceColor,
@@ -364,7 +364,7 @@ class _DashboardShellState extends State<DashboardShell> {
                           Text(
                             'Compare prices before\nyour market visit.',
                             maxLines: 2,
-                            style: type(12, color: muted, height: 1.4),
+                            style: type(13, color: muted, height: 1.4),
                           ),
                           Padding(
                             padding: const EdgeInsets.only(top: 12),
@@ -564,10 +564,10 @@ class _DashboardShellState extends State<DashboardShell> {
             onChanged: searchChanged,
             onSubmitted: searchSubmitted,
             textInputAction: TextInputAction.search,
-            style: type(13),
+            style: type(14),
             decoration: InputDecoration(
               hintText: 'Search commodities or vendors',
-              hintStyle: type(13, color: muted),
+              hintStyle: type(14, color: muted),
               prefixIcon: const Icon(Icons.search, size: 19, color: muted),
               filled: true,
               fillColor: surfaceColor,
@@ -875,16 +875,7 @@ class _DashboardShellState extends State<DashboardShell> {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: surfaceColor,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: const Glyph('stall', size: 32),
-                  ),
+                  VendorProfilePhoto(store: s, vendor: vendor, size: 48),
                   const SizedBox(width: 11),
                   Expanded(
                     child: InkWell(

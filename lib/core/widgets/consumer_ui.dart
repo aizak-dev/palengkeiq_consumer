@@ -91,12 +91,14 @@ class Panel extends StatelessWidget {
 class Primary extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
-  const Primary(this.label, this.onTap, {super.key});
+  final bool solid;
+  const Primary(this.label, this.onTap, {super.key, this.solid = false});
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(top: 15),
     decoration: BoxDecoration(
-      gradient: ConsumerColors.action,
+      color: solid ? orange : null,
+      gradient: solid ? null : ConsumerColors.action,
       borderRadius: BorderRadius.circular(16),
       boxShadow: const [
         BoxShadow(
@@ -306,9 +308,8 @@ Future<void> attempt(
 
 Future<T?> sheet<T>(
   BuildContext context,
-  Widget child, {
-  bool showCloseButton = true,
-}) =>
+  Widget child,
+) =>
     showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
@@ -328,15 +329,6 @@ Future<T?> sheet<T>(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showCloseButton)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Glyph('close'),
-                  ),
-                ),
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),

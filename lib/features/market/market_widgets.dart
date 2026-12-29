@@ -6,6 +6,7 @@ import '../../core/models/market.dart';
 import '../../core/commodity_images.dart';
 import '../../core/state/consumer_store.dart';
 import '../../core/widgets/consumer_ui.dart';
+import '../../core/widgets/market_photo.dart';
 import '../account/account_screens.dart';
 import 'compare_screen.dart';
 import 'vendor_screen.dart';
@@ -41,6 +42,8 @@ class CommodityVisual extends StatelessWidget {
   final double height;
   final double radius;
   final String? imageAsset;
+  final ConsumerStore? store;
+  final Offer? offer;
 
   const CommodityVisual({
     super.key,
@@ -48,6 +51,8 @@ class CommodityVisual extends StatelessWidget {
     this.height = 96,
     this.radius = 0,
     this.imageAsset,
+    this.store,
+    this.offer,
   });
 
   @override
@@ -63,6 +68,20 @@ class CommodityVisual extends StatelessWidget {
       size: height >= 140 ? 56 : 42,
     );
 
+    final catalogVisual = Center(
+      child: asset == null
+          ? fallback
+          : Image.asset(
+              asset,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => fallback,
+            ),
+    );
+    final store = this.store;
+    final path = offer?.vendorImagePath;
+
     return Container(
       width: double.infinity,
       height: height,
@@ -71,17 +90,14 @@ class CommodityVisual extends StatelessWidget {
         color: commodityBackdrop(asset),
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: Center(
-        child: asset == null
-            ? fallback
-            : Image.asset(
-                asset,
-                width: double.infinity,
-                height: double.infinity,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => fallback,
-              ),
-      ),
+      child: store == null || path == null
+          ? catalogVisual
+          : MarketPhoto(
+              store: store,
+              path: path,
+              semanticLabel: 'Vendor photo of ${commodityTitle(commodity)}',
+              fallback: catalogVisual,
+            ),
     );
   }
 }
@@ -154,7 +170,11 @@ class MarketHighlightCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CommodityVisual(commodity: commodity, height: 92, radius: 9),
+              CommodityVisual(
+                commodity: commodity,
+                height: 92,
+                radius: 9,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(6, 5, 6, 3),
                 child: Column(
@@ -468,8 +488,9 @@ class _CommodityListingsScreenState extends State<CommodityListingsScreen> {
         builder: (context, _) {
           final current =
               widget.store.commodity(widget.commodity.id) ?? widget.commodity;
+          final listings = widget.store.groupListings(current);
           final grouped = <String, List<Offer>>{};
-          for (final offer in widget.store.groupListings(current)) {
+          for (final offer in listings) {
             grouped.putIfAbsent(offer.vendorId, () => []).add(offer);
           }
           final entries = grouped.entries.toList()
@@ -766,8 +787,7 @@ class _VendorListingPanelState extends State<VendorListingPanel> {
           commodity: _commodityFor(selected),
         ),
       ),
-      showCloseButton: false,
-    );
+          );
   }
 
   void _selectOffer(Offer offer) {
@@ -884,14 +904,10 @@ class _VendorListingPanelState extends State<VendorListingPanel> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: surfaceColor,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Center(child: Glyph('stall', size: 28)),
+                VendorProfilePhoto(
+                  store: widget.store,
+                  vendor: vendor,
+                  size: 44,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1066,8 +1082,7 @@ class _VendorListingPanelState extends State<VendorListingPanel> {
                             offer: selected,
                             commodity: _commodityFor(selected),
                           ),
-                          showCloseButton: false,
-                        );
+                                                  );
                       },
                       icon: const Icon(Icons.flag_outlined, size: 21),
                       label: Text('Report Listing', style: type(15, weight: FontWeight.w700)),

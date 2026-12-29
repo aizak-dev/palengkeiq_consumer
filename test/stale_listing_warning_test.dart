@@ -60,33 +60,17 @@ void main() {
     return (store, listing);
   }
 
-  testWidgets('stale listing shows its update status when expanded', (
-    tester,
-  ) async {
+  test('expired offers leave the current feed and return after refresh', () async {
     final (store, listing) = await createStore(stale: true);
     addTearDown(store.dispose);
 
     expect(listing.eligible(commodity, DateTime.now()), isFalse);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: VendorListingPanel(
-            store: store,
-            commodity: commodity,
-            offers: [listing],
-          ),
-        ),
-      ),
-    );
+    expect(store.offers, isEmpty);
+    expect(store.groupListings(commodity), isEmpty);
 
-    expect(find.text('Update Required'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('vendor-toggle-2')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Update Required'), findsOneWidget);
-    expect(find.text('Harbor Market'), findsOneWidget);
-    expect(find.text('Price History'), findsOneWidget);
-    expect(find.text('Report Listing'), findsOneWidget);
+    final reconfirmed = offer(stale: false);
+    store.offers = [reconfirmed];
+    expect(store.groupListings(commodity).single.id, listing.id);
   });
 
   testWidgets('fresh listing shows current availability when expanded', (

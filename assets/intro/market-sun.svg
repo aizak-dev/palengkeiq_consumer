@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="market-drawing" viewBox="0 0 480 300" fill="none" aria-hidden="true">
+          <g class="scene-art">
+            <circle class="sun" cx="242" cy="99" r="43" fill="#f3d69e" />
+            <g class="sun-rays" stroke="#d5b887" stroke-width="2" stroke-linecap="round">
+              <path d="M242 38v-9M197 54l-6-7M287 54l6-7M180 93h-10M304 93h10" />
+            </g>
+            </g>
+        </svg>

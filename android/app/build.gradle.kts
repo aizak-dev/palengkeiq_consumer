@@ -4,8 +4,25 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val consumerEnvFile = rootProject.file("../../palengkeiq-admin/.env")
+val consumerGoogleClientId = consumerEnvFile.takeIf { it.isFile }
+    ?.readLines()
+    ?.firstNotNullOfOrNull { line ->
+        line.trim()
+            .takeIf { it.startsWith("CONSUMER_GOOGLE_CLIENT_ID=") }
+            ?.substringAfter('=')
+            ?.trim()
+            ?.removeSurrounding("\"")
+            ?.removeSurrounding("'")
+    }
+    .orEmpty()
+
 android {
     namespace = "com.example.palengkeiq_consumer"
+
+    buildFeatures {
+        buildConfig = true
+    }
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -27,6 +44,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${consumerGoogleClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
     }
 
     buildTypes {

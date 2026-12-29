@@ -376,12 +376,11 @@ class _CommodityPickerState extends State<_CommodityPicker> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text('Choose a commodity',
-                          style: type(24, weight: FontWeight.w800))),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        tooltip: 'Close',
-                        icon: const Icon(Icons.close),
+                      Expanded(
+                        child: Text(
+                          'Choose a commodity',
+                          style: type(24, weight: FontWeight.w800),
+                        ),
                       ),
                     ],
                   ),

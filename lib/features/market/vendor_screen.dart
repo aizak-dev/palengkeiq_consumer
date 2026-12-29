@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/market.dart';
 import '../../core/state/consumer_store.dart';
 import '../../core/widgets/consumer_ui.dart';
+import '../../core/widgets/market_photo.dart';
 import 'market_widgets.dart';
 
 void openVendor(BuildContext context, ConsumerStore store, Vendor vendor) {
@@ -60,11 +61,7 @@ class VendorScreen extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                        Container(
-                          width: 56, height: 56,
-                          decoration: BoxDecoration(color: surfaceColor,
-                            borderRadius: BorderRadius.circular(12)),
-                          child: const Center(child: Glyph('stall', size: 32))),
+                        VendorProfilePhoto(store: store, vendor: vendor, size: 56),
                         const SizedBox(width: 12),
                         Expanded(child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,6 +132,43 @@ class VendorScreen extends StatelessWidget {
   );
 }
 
+class VendorProfilePhoto extends StatelessWidget {
+  final ConsumerStore store;
+  final Vendor? vendor;
+  final double size;
+
+  const VendorProfilePhoto({
+    super.key,
+    required this.store,
+    required this.vendor,
+    required this.size,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Center(child: Glyph('stall', size: size <= 44 ? 28 : 32));
+    final vendor = this.vendor;
+    final path = vendor?.profilePhotoPath;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: vendor == null || path == null
+          ? fallback
+          : MarketPhoto(
+              store: store,
+              path: path,
+              semanticLabel: 'Profile photo of ${vendor.name}',
+              fallback: fallback,
+            ),
+    );
+  }
+}
+
 class _VendorListingRow extends StatelessWidget {
   final ConsumerStore store;
   final Commodity commodity;
@@ -158,7 +192,16 @@ class _VendorListingRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 6),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: line))),
           child: Row(children: [
-            SizedBox(width: 80, child: CommodityVisual(commodity: commodity, height: 60, radius: 10)),
+            SizedBox(
+              width: 80,
+              child: CommodityVisual(
+                commodity: commodity,
+                store: store,
+                offer: offer,
+                height: 60,
+                radius: 10,
+              ),
+            ),
             const SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(commodityTitle(commodity), style: type(18, weight: FontWeight.w800, height: 1.2)),

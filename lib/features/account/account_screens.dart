@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/models/market.dart';
@@ -11,6 +12,7 @@ import '../../core/state/consumer_store.dart';
 import '../../core/widgets/consumer_ui.dart';
 import '../market/vendor_screen.dart';
 import '../market/market_widgets.dart';
+import 'password_forms.dart';
 
 class AccountScreen extends StatelessWidget {
   final ConsumerStore store;
@@ -86,7 +88,7 @@ class AccountScreen extends StatelessWidget {
                   Text(
                     s.signedIn ? value(s.user?['name'], 'Consumer') : 'Guest consumer',
                     textAlign: TextAlign.center,
-                    style: type(19, weight: FontWeight.w800),
+                    style: type(21, weight: FontWeight.w800),
                   ),
                   if (s.signedIn)
                     Container(
@@ -107,22 +109,28 @@ class AccountScreen extends StatelessWidget {
                     ? value(s.user?['email'], 'Email not provided')
                     : 'Sign in to save vendors',
                 textAlign: TextAlign.center,
-                style: type(13, color: muted),
+                style: type(14, color: muted),
               ),
               const SizedBox(height: 4),
-              OutlinedButton.icon(
+              FilledButton.icon(
                 onPressed: s.signedIn
                     ? () => sheet(context, ProfilePanel(store: s))
                     : onGuestSignIn,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: orange,
-                  backgroundColor: Colors.transparent,
-                  side: const BorderSide(color: orange),
+                style: FilledButton.styleFrom(
+                  backgroundColor: orange,
+                  foregroundColor: surfaceColor,
                   shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 36),
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
-                icon: Icon(s.signedIn ? Icons.edit_outlined : Icons.login_rounded, size: 16),
-                label: Text(s.signedIn ? 'Edit profile' : 'Sign in'),
+                icon: Icon(
+                  s.signedIn ? Icons.edit_outlined : Icons.login_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  s.signedIn ? 'Edit profile' : 'Sign in',
+                  style: type(14, color: surfaceColor, weight: FontWeight.w700),
+                ),
               ),
             ],
           ),
@@ -137,8 +145,7 @@ class AccountScreen extends StatelessWidget {
             () => sheet(
               context,
               _RecentlyViewedVendors(store: s),
-              showCloseButton: false,
-            ),
+                          ),
           ),
           setting(
             'check',
@@ -147,8 +154,7 @@ class AccountScreen extends StatelessWidget {
             () => sheet(
               context,
               ReportsPanel(store: s, onSignIn: onGuestSignIn),
-              showCloseButton: false,
-            ),
+                          ),
             divider: false,
           ),
         ]),
@@ -165,6 +171,20 @@ class AccountScreen extends StatelessWidget {
             ),
           ),
           setting(
+            'lock',
+            'Password & security',
+            null,
+            () {
+              if (s.signedIn) {
+                sheet(context, PasswordSecurityPanel(store: s));
+              } else if (onGuestSignIn != null) {
+                onGuestSignIn!();
+              } else {
+                sheet(context, AuthPanel(store: s));
+              }
+            },
+          ),
+          setting(
             'shield',
             'Privacy and local data',
             null,
@@ -178,21 +198,7 @@ class AccountScreen extends StatelessWidget {
             'shield',
             'About Palengke IQ',
             'Prices are for reference. Buy and negotiate at the stall.',
-            () => sheet(
-              context,
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Heading('Market information', 'About PalengkeIQ'),
-                  Note(
-                    'PalengkeIQ helps consumers browse participating market commodities, compare compatible posted prices, and find stalls. Coverage does not represent every market vendor.',
-                  ),
-                  Note(
-                    'Verified listing status reflects the market’s records. Prices and availability can change. Confirm the final price and inspect goods face-to-face. No orders, reservations, payments, or deliveries are processed.',
-                  ),
-                ],
-              ),
-            ),
+            () => sheet(context, const AboutPanel()),
             divider: false,
           ),
         ]),
@@ -210,15 +216,15 @@ class AccountScreen extends StatelessWidget {
   );
 
   Widget accountAvatar(ConsumerStore s) {
-    const fallback = DefaultProfileAvatar(size: 76);
+    const fallback = DefaultProfileAvatar(size: 84);
     final encoded = s.user?['photo_base64'];
     if (encoded is String && encoded.isNotEmpty) {
       try {
         return ClipOval(
           child: Image.memory(
             base64Decode(encoded),
-            width: 76,
-            height: 76,
+            width: 84,
+            height: 84,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => fallback,
           ),
@@ -362,7 +368,13 @@ class DefaultProfileAvatar extends StatelessWidget {
 class AuthPanel extends StatefulWidget {
   final ConsumerStore store;
   final String initialMode;
-  const AuthPanel({super.key, required this.store, this.initialMode = 'login'});
+  final String? initialEmail;
+  const AuthPanel({
+    super.key,
+    required this.store,
+    this.initialMode = 'login',
+    this.initialEmail,
+  });
   @override
   State<AuthPanel> createState() => _AuthPanelState();
 }
@@ -370,6 +382,7 @@ class AuthPanel extends StatefulWidget {
 class _AuthPanelState extends State<AuthPanel> {
   late String mode = widget.initialMode;
   bool busy = false;
+  bool verifyingRegistration = false;
   String? error, message;
   final key = GlobalKey<FormState>();
   final name = TextEditingController(),
@@ -377,6 +390,13 @@ class _AuthPanelState extends State<AuthPanel> {
       password = TextEditingController(),
       confirm = TextEditingController(),
       token = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    email.text = widget.initialEmail ?? '';
+  }
+
   @override
   void dispose() {
     for (final c in [name, email, password, confirm, token]) {
@@ -385,8 +405,8 @@ class _AuthPanelState extends State<AuthPanel> {
     super.dispose();
   }
 
-  Future<void> submit() async {
-    if (busy || !key.currentState!.validate()) return;
+  Future<void> submit({bool resend = false}) async {
+    if (busy || (!resend && !key.currentState!.validate())) return;
     setState(() {
       busy = true;
       error = null;
@@ -400,8 +420,20 @@ class _AuthPanelState extends State<AuthPanel> {
         'password_confirmation': confirm.text,
         'token': token.text.trim(),
       };
-      if (mode == 'login' || mode == 'register') {
-        await widget.store.authenticate(mode, data);
+      if (mode == 'register' && (!verifyingRegistration || resend)) {
+        await widget.store.api.request('register', method: 'POST', data: data);
+        if (mounted) {
+          token.clear();
+          setState(() {
+            verifyingRegistration = true;
+            message = 'Check your email for a 6-digit code. It expires in 10 minutes.';
+          });
+        }
+      } else if (mode == 'login' || mode == 'register') {
+        await widget.store.authenticate(
+          mode == 'register' ? 'register/verify' : 'login',
+          {...data, if (verifyingRegistration) 'code': token.text.trim()},
+        );
         if (mounted) Navigator.pop(context);
       } else {
         final result = await widget.store.api.request(
@@ -409,16 +441,25 @@ class _AuthPanelState extends State<AuthPanel> {
           method: 'POST',
           data: data,
         );
+        if (mode == 'reset-password' && widget.store.signedIn) {
+          await widget.store.expireSession();
+        }
         if (mounted) {
-          setState(
-            () => message = value(result['message'], 'Request completed.'),
-          );
+          setState(() {
+            if (mode == 'reset-password') {
+              mode = 'login';
+              password.clear();
+              confirm.clear();
+              token.clear();
+            }
+            message = value(result['message'], 'Request completed.');
+          });
         }
       }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => error = e.message);
     } catch (_) {
-      if (mounted) {
-        setState(() => error = 'We could not submit your report right now. Please check your connection and try again.');
-      }
+      if (mounted) setState(() => error = 'Unable to complete your request. Please try again.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -441,9 +482,18 @@ class _AuthPanelState extends State<AuthPanel> {
           copy: 'You do not need an account to browse commodities, compare posted prices, or locate stalls.',
         ),
         const SizedBox(height: 16),
-        if (mode == 'register')
+        if (mode == 'register' && !verifyingRegistration)
           field('Full name', name, validator: validateName),
-        field('Email address', email, validator: validateEmail, email: true),
+        if (!verifyingRegistration)
+          field('Email address', email, validator: validateEmail, email: true),
+        if (verifyingRegistration)
+          field(
+            '6-digit verification code',
+            token,
+            validator: (value) => RegExp(r'^\d{6}$').hasMatch(value?.trim() ?? '')
+                ? null
+                : 'Enter the 6-digit code',
+          ),
         if (mode == 'reset-password')
           field(
             'Recovery token from email',
@@ -495,8 +545,6 @@ class _AuthPanelState extends State<AuthPanel> {
             for (final item in [
               ('login', 'Sign in'),
               ('register', 'Create account'),
-              ('forgot-password', 'Forgot password?'),
-              ('reset-password', 'Have a recovery token?'),
             ])
               if (item.$1 != mode)
                 TextButton(
@@ -509,6 +557,19 @@ class _AuthPanelState extends State<AuthPanel> {
                         }),
                   child: Text(item.$2),
                 ),
+            if (mode == 'login')
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => sheet(
+                        context,
+                        ForgotPasswordPanel(
+                          store: widget.store,
+                          initialEmail: email.text.trim(),
+                        ),
+                                              ),
+                child: const Text('Forgot password?'),
+              ),
           ],
         ),
         if (mode == 'forgot-password')
@@ -614,7 +675,6 @@ class _ProfilePanelState extends State<ProfilePanel> {
     try {
       await widget.store.saveProfile({
         'name': name.text.trim(),
-        'email': email.text.trim(),
         'photo_base64': photo,
       });
       if (mounted) Navigator.pop(context);
@@ -627,17 +687,8 @@ class _ProfilePanelState extends State<ProfilePanel> {
     }
   }
 
-  bool changingPassword = false;
-
   @override
   Widget build(BuildContext context) {
-    if (changingPassword) {
-      return _ChangePasswordForm(
-        store: widget.store,
-        onBack: () => setState(() => changingPassword = false),
-      );
-    }
-
     final image = photo;
     final fallback = CircleAvatar(
       radius: 36,
@@ -649,7 +700,7 @@ class _ProfilePanelState extends State<ProfilePanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ProfileSheetHeader('Edit profile', busy: busy),
+          _ProfileSheetHeader('Edit profile'),
           Center(
             child: Column(
               children: [
@@ -705,38 +756,40 @@ class _ProfilePanelState extends State<ProfilePanel> {
             controller: email,
             icon: Icons.mail_outline_rounded,
             enabled: !busy,
+            readOnly: true,
+            suffixIcon: Icons.lock_outline_rounded,
             keyboardType: TextInputType.emailAddress,
-            validator: validateEmail,
           ),
-          const SizedBox(height: 14),
-          OutlinedButton(
-            onPressed: busy ? null : () => setState(() => changingPassword = true),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: ink,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: orangeLight,
-                    borderRadius: BorderRadius.circular(8),
+          if (widget.store.user?['google_connected'] == true)
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Row(
+                children: [
+                  SvgPicture.asset(
+                    'assets/icons/google-sign-in.svg',
+                    width: 15,
+                    height: 15,
                   ),
-                  child: const Icon(Icons.lock_outline_rounded, size: 17, color: orange),
-                ),
-                const SizedBox(width: 10),
-                Expanded(child: Text('Change password', style: type(14, weight: FontWeight.w700))),
-                const Icon(Icons.chevron_right_rounded, size: 19),
-              ],
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Connected to your Google account.',
+                      style: type(11, color: muted),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          const SizedBox(height: 14),
           if (error != null) ...[
             const SizedBox(height: 8),
             Text(error!, style: type(13, color: soldOutColor)),
           ],
-          Primary(busy ? 'Saving…' : 'Save changes', busy ? null : save),
+          Primary(
+            busy ? 'Saving…' : 'Save changes',
+            busy ? null : save,
+            solid: true,
+          ),
         ],
       ),
     );
@@ -745,38 +798,22 @@ class _ProfilePanelState extends State<ProfilePanel> {
 
 class _ProfileSheetHeader extends StatelessWidget {
   final String title;
-  final VoidCallback? onBack;
-  final bool busy;
 
-  const _ProfileSheetHeader(this.title, {this.onBack, required this.busy});
+  const _ProfileSheetHeader(this.title);
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      if (onBack != null)
-        IconButton(
-          tooltip: 'Back to edit profile',
-          onPressed: busy ? null : onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-      Expanded(child: Text(title, style: type(20, weight: FontWeight.w800))),
-      IconButton(
-        tooltip: 'Close',
-        onPressed: busy ? null : () => Navigator.pop(context),
-        icon: const Icon(Icons.close_rounded),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      Text(title, style: type(20, weight: FontWeight.w800));
 }
 
-class _ProfileField extends StatefulWidget {
+class _ProfileField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final IconData icon;
-  final bool enabled, secret;
-  final String? helperText;
+  final bool enabled;
+  final bool readOnly;
+  final IconData? suffixIcon;
   final TextInputType? keyboardType;
-  final Iterable<String>? autofillHints;
   final FormFieldValidator<String>? validator;
 
   const _ProfileField({
@@ -784,175 +821,243 @@ class _ProfileField extends StatefulWidget {
     required this.controller,
     required this.icon,
     required this.enabled,
-    this.secret = false,
-    this.helperText,
+    this.readOnly = false,
+    this.suffixIcon,
     this.keyboardType,
-    this.autofillHints,
     this.validator,
   });
-
-  @override
-  State<_ProfileField> createState() => _ProfileFieldState();
-}
-
-class _ProfileFieldState extends State<_ProfileField> {
-  bool visible = false;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(widget.label, style: type(14, weight: FontWeight.w700)),
+      Text(label, style: type(14, weight: FontWeight.w700)),
       const SizedBox(height: 4),
       TextFormField(
-        controller: widget.controller,
-        enabled: widget.enabled,
-        obscureText: widget.secret && !visible,
-        autocorrect: !widget.secret,
-        enableSuggestions: !widget.secret,
-        keyboardType: widget.keyboardType,
-        autofillHints: widget.autofillHints,
-        validator: widget.validator,
+        controller: controller,
+        enabled: enabled,
+        readOnly: readOnly,
+        keyboardType: keyboardType,
+        validator: validator,
         style: type(15),
         decoration: InputDecoration(
-          prefixIcon: Icon(widget.icon, size: 19),
-          helperText: widget.helperText,
-          helperMaxLines: 2,
-          suffixIcon: widget.secret
-              ? IconButton(
-                  tooltip: visible ? 'Hide ${widget.label.toLowerCase()}' : 'Show ${widget.label.toLowerCase()}',
-                  onPressed: widget.enabled ? () => setState(() => visible = !visible) : null,
-                  icon: Icon(visible ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20),
-                )
-              : null,
+          prefixIcon: Icon(icon, size: 19),
+          suffixIcon: suffixIcon == null
+              ? null
+              : Icon(suffixIcon, size: 17, color: muted),
+          filled: readOnly,
+          fillColor: readOnly ? cream : null,
         ),
       ),
     ],
   );
 }
 
-class _ChangePasswordForm extends StatefulWidget {
+class PasswordSecurityPanel extends StatefulWidget {
   final ConsumerStore store;
-  final VoidCallback onBack;
 
-  const _ChangePasswordForm({required this.store, required this.onBack});
+  const PasswordSecurityPanel({super.key, required this.store});
 
   @override
-  State<_ChangePasswordForm> createState() => _ChangePasswordFormState();
+  State<PasswordSecurityPanel> createState() => _PasswordSecurityPanelState();
 }
 
-class _ChangePasswordFormState extends State<_ChangePasswordForm> {
-  final form = GlobalKey<FormState>();
-  final current = TextEditingController();
-  final password = TextEditingController();
-  final confirmation = TextEditingController();
-  bool busy = false;
-  String? error;
+class _PasswordSecurityPanelState extends State<PasswordSecurityPanel> {
+  bool changingPassword = false;
+  bool recoveringPassword = false;
 
   @override
-  void dispose() {
-    current.dispose();
-    password.dispose();
-    confirmation.dispose();
-    super.dispose();
-  }
-
-  Future<void> update() async {
-    if (busy || !form.currentState!.validate()) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await widget.store.changePassword(current.text, password.text, confirmation.text);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password updated.')),
+  Widget build(BuildContext context) {
+    if (changingPassword) {
+      return ChangePasswordForm(
+        store: widget.store,
+        onBack: () => setState(() => changingPassword = false),
+        onForgot: () => setState(() {
+          changingPassword = false;
+          recoveringPassword = true;
+        }),
       );
-      widget.onBack();
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => error = switch (e.status) {
-        401 => 'Your session expired. Sign in again.',
-        404 || 405 => 'Password changes are unavailable. Use Forgot password to reset by email.',
-        422 => e.message,
-        429 => 'Too many attempts. Please wait and try again.',
-        0 => e.message,
-        _ => 'We could not update your password. Please try again.',
-      });
-    } catch (_) {
-      if (mounted) setState(() => error = 'We could not update your password. Please try again.');
-    } finally {
-      if (mounted) setState(() => busy = false);
     }
-  }
+    if (recoveringPassword) {
+      return ForgotPasswordPanel(
+        store: widget.store,
+        initialEmail: value(widget.store.user?['email'], ''),
+        onBack: () => setState(() {
+          recoveringPassword = false;
+          changingPassword = true;
+        }),
+      );
+    }
 
-  @override
-  Widget build(BuildContext context) => Form(
-    key: form,
-    child: Column(
+    final profile = widget.store.user ?? const <String, dynamic>{};
+    final hasPassword = profile['has_password'] == true;
+    final googleConnected = profile['google_connected'] == true;
+    final googleEmail = profile['google_email'];
+    final email = googleEmail is String && googleEmail.isNotEmpty
+        ? googleEmail
+        : value(profile['email'], '');
+
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ProfileSheetHeader('Change password', onBack: widget.onBack, busy: busy),
-        _ProfileField(
-          label: 'Current password',
-          controller: current,
-          icon: Icons.lock_outline_rounded,
-          enabled: !busy,
-          secret: true,
-          autofillHints: const [AutofillHints.password],
-          validator: (value) => value == null || value.isEmpty ? 'Enter your current password.' : null,
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: busy ? null : () => sheet(
-              context,
-              AuthPanel(store: widget.store, initialMode: 'forgot-password'),
+        _ProfileSheetHeader('Password & security'),
+        const SizedBox(height: 14),
+        if (hasPassword) ...[
+          Text('Password', style: type(16, weight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Panel(
+            padding: 14,
+            radius: 14,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: orangeLight,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.lock_outline_rounded,
+                        color: orange,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Password is set', style: type(15, weight: FontWeight.w700)),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Use your current password to update it.',
+                            style: type(13, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => setState(() => changingPassword = true),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: orange,
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Change password',
+                        style: type(14, color: orange, weight: FontWeight.w700),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.chevron_right_rounded, size: 19),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            child: Text('Forgot password?', style: type(13, color: orange)),
+          ),
+        ] else if (googleConnected)
+          Panel(
+            padding: 14,
+            radius: 14,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.info_outline_rounded, color: orange, size: 21),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'This account uses Google sign-in. Continue with Google to access your account.',
+                    style: type(13, color: muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 18),
+        Text('Sign-in methods', style: type(16, weight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Panel(
+          padding: 14,
+          radius: 14,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: orangeLight,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.account_circle_outlined,
+                  color: orange,
+                  size: 23,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Google account', style: type(15, weight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(
+                      googleConnected ? email : 'Not connected',
+                      style: type(13, color: muted),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: googleConnected ? availableBackground : orangeLight,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  googleConnected ? 'Connected' : 'Not connected',
+                  style: type(
+                    12,
+                    color: googleConnected ? availableColor : muted,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        _ProfileField(
-          label: 'New password',
-          controller: password,
-          icon: Icons.lock_outline_rounded,
-          enabled: !busy,
-          secret: true,
-          autofillHints: const [AutofillHints.newPassword],
-          helperText: 'Use at least 8 characters, including a letter and a number.',
-          validator: (value) {
-            if (value == null || value.runes.length < 8 ||
-                !RegExp(r'\p{L}', unicode: true).hasMatch(value) ||
-                !RegExp(r'\p{N}', unicode: true).hasMatch(value)) {
-              return 'Use at least 8 characters, including a letter and a number.';
-            }
-            if (utf8.encode(value).length > 72) return 'Choose a shorter password.';
-            if (value == current.text) return 'Choose a different password.';
-            return null;
-          },
-        ),
-        const SizedBox(height: 12),
-        _ProfileField(
-          label: 'Confirm new password',
-          controller: confirmation,
-          icon: Icons.lock_outline_rounded,
-          enabled: !busy,
-          secret: true,
-          validator: (value) => value == null || value.isEmpty || value != password.text
-              ? 'Passwords do not match.'
-              : null,
-        ),
-        if (error != null) ...[
-          const SizedBox(height: 8),
-          Text(error!, style: type(13, color: soldOutColor)),
-        ],
-        Primary(busy ? 'Updating…' : 'Update password', busy ? null : update),
       ],
-    ),
-  );
+    );
+  }
 }
 
+String _notificationTime(dynamic raw) {
+  final parsed = raw is DateTime ? raw : DateTime.tryParse('$raw');
+  if (parsed == null) return value(raw, 'Time unavailable');
+  final date = parsed.toLocal();
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final suffix = date.hour >= 12 ? 'PM' : 'AM';
+  return '${months[date.month - 1]} ${date.day}, ${date.year} · $hour:${date.minute.toString().padLeft(2, '0')} $suffix';
+}
 
 class NotificationsPanel extends StatelessWidget {
   final ConsumerStore store;
@@ -973,8 +1078,7 @@ class NotificationsPanel extends StatelessWidget {
     return sheet<void>(
       context,
       NotificationsPanel(store: store, onSignIn: onSignIn),
-      showCloseButton: false,
-    );
+          );
   }
 
   @override
@@ -983,34 +1087,45 @@ class NotificationsPanel extends StatelessWidget {
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('Notifications', style: type(22, weight: FontWeight.w800)),
-            ),
-            IconButton(
-              tooltip: 'Close',
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close_rounded, color: orange),
-            ),
-          ],
-        ),
+        Text('Notifications', style: type(22, weight: FontWeight.w800)),
         Text(
           store.signedIn
               ? 'Market notices and updates from saved vendors.'
               : 'Sign in to receive updates from your saved vendors.',
-          style: type(13, color: muted),
+          style: type(14, color: muted),
         ),
         const SizedBox(height: 14),
-        if (store.signedIn &&
-            store.notifications.any((n) => n['read_at'] == null))
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () => attempt(context, () => store.readNotifications()),
-              child: const Text('Mark all as read'),
-            ),
+        if (store.signedIn) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${store.notifications.length} notification${store.notifications.length == 1 ? '' : 's'}',
+                  style: type(13, color: muted, weight: FontWeight.w600),
+                ),
+              ),
+              if (store.notifications.isNotEmpty)
+                FilledButton.icon(
+                  onPressed: () => attempt(context, () => store.readNotifications()),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: orange,
+                    foregroundColor: surfaceColor,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  icon: const Icon(Icons.done_rounded, size: 16),
+                  label: Text(
+                    'Mark all as read',
+                    style: type(12, color: surfaceColor, weight: FontWeight.w700),
+                  ),
+                ),
+            ],
           ),
+          const SizedBox(height: 10),
+        ],
         if (!store.signedIn)
           Panel(
             padding: 16,
@@ -1141,47 +1256,7 @@ class NotificationsPanel extends StatelessWidget {
           ),
         if (store.signedIn)
           for (final n in store.notifications)
-            ListTile(
-            leading: Glyph(
-              'bell',
-              color: n['read_at'] == null ? orange : muted,
-            ),
-            title: Text(
-              value(n['title']),
-              style: type(
-                11,
-                weight: n['read_at'] == null
-                    ? FontWeight.w800
-                    : FontWeight.w400,
-              ),
-            ),
-            subtitle: Text(
-              '${value(n['message'], '')}\n${value(n['created_at'], '')}',
-              style: type(9, color: muted),
-            ),
-            onTap: () => attempt(context, () async {
-              await store.readNotifications('${n['id']}');
-              if (!context.mounted) return;
-              final v = store.vendor('${n['vendor_id']}');
-              final c = store.commodity('${n['commodity_id']}');
-              if (c != null) {
-                openCommodity(context, store, c);
-              } else if (v != null) {
-                openVendor(context, store, v);
-              } else {
-                await sheet(
-                  context,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Heading('Notification', value(n['title'])),
-                      Note(value(n['message'], 'No additional details.')),
-                    ],
-                  ),
-                );
-              }
-            }),
-          ),
+            _notificationCard(context, n),
         const SizedBox(height: 20),
         Text('Notification preferences', style: type(16, weight: FontWeight.w800)),
         const SizedBox(height: 8),
@@ -1201,6 +1276,117 @@ class NotificationsPanel extends StatelessWidget {
       ],
     ),
   );
+
+  Widget _notificationCard(BuildContext context, Json notification) {
+    final unread = notification['read_at'] == null;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: unread ? orangeLight : surfaceColor,
+        border: Border.all(color: line),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(13),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: () => attempt(context, () async {
+            await store.readNotifications('${notification['id']}');
+            if (!context.mounted) return;
+            final vendor = store.vendor('${notification['vendor_id']}');
+            final commodity = store.commodity('${notification['commodity_id']}');
+            if (commodity != null) {
+              openCommodity(context, store, commodity);
+            } else if (vendor != null) {
+              openVendor(context, store, vendor);
+            } else {
+              await sheet(
+                context,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Heading('Notification', value(notification['title'])),
+                    Note(value(notification['message'], 'No additional details.')),
+                  ],
+                ),
+              );
+            }
+          }),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: unread ? surfaceColor : cream,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Glyph('bell', size: 20, color: unread ? orange : muted),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              value(notification['title'], 'Market update'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: type(
+                                14,
+                                weight: unread ? FontWeight.w700 : FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (unread) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: orange,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        value(notification['message'], ''),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: type(13, color: muted, height: 1.3),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.calendar_today_rounded, size: 12, color: muted),
+                          const SizedBox(width: 5),
+                          Text(
+                            _notificationTime(notification['created_at']),
+                            style: type(11, color: muted, weight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _preference(BuildContext context, String key, String title, IconData icon) =>
       SwitchListTile(
@@ -1406,11 +1592,6 @@ class _ReportPanelState extends State<ReportPanel> {
             children: [
               Expanded(
                 child: Text('Report listing', style: type(22, weight: FontWeight.w800)),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, size: 22),
               ),
             ],
           ),
@@ -1700,11 +1881,6 @@ class _ReportsPanelState extends State<ReportsPanel> {
           Expanded(
             child: Text('My Reports', style: type(22, weight: FontWeight.w800)),
           ),
-          IconButton(
-            tooltip: 'Close',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close_rounded, color: ink),
-          ),
         ],
       ),
       if (!widget.store.signedIn) ...[
@@ -1893,34 +2069,123 @@ class _ConsumerReportDetailsPanelState extends State<ConsumerReportDetailsPanel>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Heading('Consumer report', 'Report details'),
-          const SizedBox(height: 12),
-          _ReportInfoRow('Report Reference ID', value(r['reference_id'], 'CR-${r['id']}')),
-          _ReportInfoRow('Commodity', commodity),
-          _ReportInfoRow('Vendor / Business', vendor),
-          _ReportInfoRow('Selling specification', specification, valueSize: 13),
-          _ReportInfoRow('Report type', reportType),
-          _ReportInfoRow('Date submitted', _reportDate(r['created_at'] ?? r['reported_at'])),
-          _ReportInfoRow('Submission status', status),
-          const SizedBox(height: 10),
-          Text('Description', style: type(15, weight: FontWeight.w700)),
-          Note(value(r['description'], 'No description provided.')),
+          Text('Report details', style: type(22, weight: FontWeight.w800)),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 50,
+                height: 54,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: orangeLight,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.description_outlined,
+                  color: orange,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      commodity,
+                      style: type(17, weight: FontWeight.w700),
+                    ),
+                    Text(vendor, style: type(14, color: muted)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(status),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+            decoration: BoxDecoration(
+              color: surfaceColor,
+              border: Border.all(color: line),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                _ReportInfoRow('Reference ID', value(r['reference_id'], 'CR-${r['id']}')),
+                const Divider(height: 1, color: line),
+                _ReportInfoRow('Selling specification', specification),
+                const Divider(height: 1, color: line),
+                _ReportInfoRow('Report type', reportType),
+                const Divider(height: 1, color: line),
+                _ReportInfoRow(
+                  'Date submitted',
+                  _reportDate(r['created_at'] ?? r['reported_at']),
+                  valueSize: 13,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text('Description', style: type(17, weight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: orangeLight,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              value(r['description'], 'No description provided.'),
+              style: type(14),
+            ),
+          ),
           if (reportType == 'Price Discrepancy') ...[
-            Text('Price discrepancy details', style: type(15, weight: FontWeight.w700)),
-            _ReportInfoRow('Original posted price', _reportMoney(posted), valueSize: 13, valueColor: priceColor),
-            _ReportInfoRow('Consumer-reported actual price', _reportMoney(actual), valueSize: 13, valueColor: priceColor),
-            _ReportInfoRow(
-              'Price difference',
-              difference == null
-                  ? 'Not recorded'
-                  : '${difference >= 0 ? '+' : '−'}${_reportMoney(difference.abs())}',
-              valueSize: 13,
-              valueColor: priceColor,
+            const SizedBox(height: 18),
+            Text('Price discrepancy details', style: type(17, weight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                border: Border.all(color: line),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                children: [
+                  _ReportInfoRow(
+                    'Original posted price',
+                    _reportMoney(posted),
+                    valueSize: 14,
+                    valueColor: priceColor,
+                  ),
+                  const Divider(height: 1, color: line),
+                  _ReportInfoRow(
+                    'Reported actual price',
+                    _reportMoney(actual),
+                    valueSize: 14,
+                    valueColor: priceColor,
+                  ),
+                  const Divider(height: 1, color: line),
+                  _ReportInfoRow(
+                    'Price difference',
+                    difference == null
+                        ? 'Not recorded'
+                        : '${difference >= 0 ? '+' : '−'}${_reportMoney(difference.abs())}',
+                    valueSize: 14,
+                    valueColor: priceColor,
+                  ),
+                ],
+              ),
             ),
           ],
           if (reportType == 'Incorrect Commodity Image' && r['has_original_image'] == true) ...[
+            const SizedBox(height: 18),
+            Text('Original reported image', style: type(17, weight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Text('Original reported image', style: type(15, weight: FontWeight.w700)),
             _ReportAssetPreview(
               store: widget.store,
               reportId: widget.reportId,
@@ -1928,8 +2193,9 @@ class _ConsumerReportDetailsPanelState extends State<ConsumerReportDetailsPanel>
             ),
           ],
           if (r['evidence_available'] == true) ...[
+            const SizedBox(height: 18),
+            Text('Supporting evidence', style: type(17, weight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Text('Supporting evidence', style: type(15, weight: FontWeight.w700)),
             _ReportAssetPreview(
               store: widget.store,
               reportId: widget.reportId,
@@ -1993,45 +2259,249 @@ String _reportDate(dynamic value) {
 }
 
 
-class PrivacyPanel extends StatelessWidget {
-  final ConsumerStore store;
-  const PrivacyPanel({super.key, required this.store});
+class AboutPanel extends StatelessWidget {
+  const AboutPanel({super.key});
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Heading('Your device', 'Privacy and local data'),
-      const Note(
-        'Session tokens and device preferences use protected device storage. Passwords are never saved. Recently viewed vendors stay on this device. Account favorites, profile details, and submitted reports are stored on the server.',
-      ),
-      const Note(
-        'Clearing local data removes this consumer’s device history and preferences. It does not delete a server account, server favorites, or submitted reports.',
-      ),
-      Primary(
-        'Clear my local data',
-        () => attempt(context, () async {
-          final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Clear local data?'),
-              content: const Text('Local viewing history cannot be restored.'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Clear'),
-                ),
-              ],
+      Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: orangeLight,
+              borderRadius: BorderRadius.circular(12),
             ),
-          );
-          if (confirmed == true) {
-            await store.clearLocal();
-            if (context.mounted) Navigator.pop(context);
-          }
-        }),
+            child: const Icon(Icons.info_outline_rounded, color: orange, size: 23),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('About Palengke IQ', style: type(22, weight: FontWeight.w800)),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: orangeLight,
+          border: Border.all(color: orangeBorder),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Glyph('stall', size: 38),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        const TextSpan(text: 'Palengke '),
+                        TextSpan(text: 'IQ', style: TextStyle(color: orange)),
+                      ],
+                    ),
+                    style: type(22, weight: FontWeight.w800),
+                  ),
+                  Text(
+                    'Market information at your fingertips',
+                    style: type(12, color: muted, weight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      Text(
+        'Palengke IQ helps you browse participating market commodities, compare posted prices, check availability, and locate stalls at Calapan City Public Market.',
+        style: type(15, height: 1.45),
+      ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: orangeLight,
+          border: Border.all(color: orangeBorder),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.info_outline_rounded, color: orange, size: 22),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Important reminder', style: type(15, color: orange, weight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Posted prices and availability may change. Confirm the final price and availability directly with the vendor. Orders, reservations, payments, and deliveries are not handled in the app.',
+                    style: type(13, color: muted, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _PrivacyInfoCard extends StatelessWidget {
+  final String title;
+  final String copy;
+  final IconData icon;
+
+  const _PrivacyInfoCard({
+    required this.title,
+    required this.copy,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(13),
+    decoration: BoxDecoration(
+      color: surfaceColor,
+      border: Border.all(color: line),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 46,
+          height: 46,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: orangeLight,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: orange, size: 24),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: type(15, weight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text(copy, style: type(13, color: muted, height: 1.4)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class PrivacyPanel extends StatelessWidget {
+  final ConsumerStore store;
+  const PrivacyPanel({super.key, required this.store});
+
+  Future<void> _clearLocalData(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear local data?'),
+        content: const Text(
+          'This clears local viewing history and preferences. Your account, saved vendors, and submitted reports will remain.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await store.clearLocal();
+      if (context.mounted) Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: orangeLight,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Glyph('shield', size: 23),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('Privacy and local data', style: type(22, weight: FontWeight.w800)),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      const _PrivacyInfoCard(
+        title: 'Your privacy',
+        copy: 'Your information is used to manage your Palengke IQ account. Passwords are not stored in the app, and session tokens use protected device storage.',
+        icon: Icons.shield_outlined,
+      ),
+      const SizedBox(height: 9),
+      const _PrivacyInfoCard(
+        title: 'Local data',
+        copy: 'Recently viewed vendors and device preferences stay on this device. Account favorites, profile details, and submitted reports are saved to your account.',
+        icon: Icons.storage_outlined,
+      ),
+      const SizedBox(height: 10),
+      Text(
+        'Clear local history and preferences without deleting your account, saved vendors, or reports.',
+        style: type(13, color: muted),
+      ),
+      const SizedBox(height: 4),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: () => attempt(context, () => _clearLocalData(context)),
+          style: FilledButton.styleFrom(
+            backgroundColor: orange,
+            foregroundColor: whiteText,
+            minimumSize: const Size.fromHeight(50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          icon: const Icon(Icons.delete_outline_rounded, size: 21),
+          label: Text(
+            'Clear local data',
+            style: type(15, color: whiteText, weight: FontWeight.w700),
+          ),
+        ),
       ),
     ],
   );

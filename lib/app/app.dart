@@ -4,6 +4,7 @@ import 'consumer_theme.dart';
 
 import '../core/state/consumer_store.dart';
 import '../core/widgets/consumer_ui.dart';
+import '../features/account/consumer_intro.dart';
 import '../features/account/login_screen.dart';
 import '../features/dashboard/dashboard_shell.dart';
 
@@ -17,6 +18,7 @@ class ConsumerApp extends StatefulWidget {
 class _ConsumerAppState extends State<ConsumerApp> {
   bool browsingAsGuest = false;
   bool wasSignedIn = false;
+  bool showStartupIntro = true;
 
   @override
   void initState() {
@@ -64,7 +66,17 @@ class _ConsumerAppState extends State<ConsumerApp> {
             body: Center(child: CircularProgressIndicator(color: orange)),
           );
         }
+        if (store.signedIn ||
+            store.api.token != null ||
+            MediaQuery.disableAnimationsOf(context)) {
+          showStartupIntro = false;
+        }
         if (!store.signedIn && !browsingAsGuest) {
+          if (showStartupIntro) {
+            return ConsumerIntro(
+              onContinue: () => setState(() => showStartupIntro = false),
+            );
+          }
           return LoginScreen(
             store: store,
             onGuest: () => setState(() => browsingAsGuest = true),

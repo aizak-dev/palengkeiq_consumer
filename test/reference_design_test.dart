@@ -143,9 +143,12 @@ void main() {
       expect(tester.takeException(), isNull);
       tester.platformDispatcher.textScaleFactorTestValue = 1;
       store.vendors.add(Vendor({'id': 8, 'business_name': 'Another Fresh Catch'}));
-      store.offers.add(Offer({
-        ...store.offers.first.data, 'id': 100, 'vendor_profile_id': 8, 'price': 900,
-      }));
+      store.offers = [
+        ...store.offers,
+        Offer({
+          ...store.offers.first.data, 'id': 100, 'vendor_profile_id': 8, 'price': 900,
+        }),
+      ];
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(wrap(DashboardShell(store: store)));
       await tester.pumpAndSettle();
@@ -161,8 +164,9 @@ void main() {
       ];
       store.notifyListeners();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('vendor-toggle-7')));
-      await capture('vendor-card-expanded-stale');
+      expect(find.byKey(const ValueKey('vendor-toggle-7')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('vendor-toggle-8')));
+      await capture('vendor-card-expanded-fresh');
       expect(find.byType(DropdownButton<String>), findsNothing);
       expect(find.byType(ExpansionTile), findsNothing);
       await tester.pumpWidget(const SizedBox());

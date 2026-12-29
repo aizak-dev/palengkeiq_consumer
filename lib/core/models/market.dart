@@ -27,6 +27,16 @@ class Vendor {
 
   String get id => '${data['id']}';
   String get name => value(data['business_name']);
+
+  String? get profilePhotoPath {
+    final url = optionalValue(data['profile_image_url']);
+    if (url == null) return null;
+    final match = RegExp(r'^/api/consumer/vendors/(\d+)/photo/(\d+)$')
+        .firstMatch(url);
+    if (match == null || match.group(1) != id) return null;
+    return 'vendors/$id/photo/${match.group(2)}';
+  }
+
   String get initials =>
       name.split(' ').take(2).map((e) => e.isEmpty ? '' : e[0]).join();
   Json get stall => (data['stall'] as Map?)?.cast<String, dynamic>() ?? {};
@@ -123,8 +133,14 @@ class Offer {
   double? get price => double.tryParse('${data['price']}');
   String? get vendorImageAttachmentId {
     final image = data['vendor_image'];
-    if (image is! Map || image['attachment_id'] == null) return null;
-    return '${image['attachment_id']}';
+    return image is Map ? optionalValue(image['attachment_id']) : null;
+  }
+
+  String? get vendorImagePath {
+    final attachmentId = vendorImageAttachmentId;
+    if (attachmentId == null) return null;
+    return 'listings/${Uri.encodeComponent(id)}/image/'
+        '${Uri.encodeComponent(attachmentId)}';
   }
 
   String get availability => value(data['availability']);
@@ -143,10 +159,10 @@ class Offer {
     );
     if (reasons.any((reason) => reason.contains('stale'))) return true;
     final deadline = expires;
-    if (deadline != null) return now.isAfter(deadline);
+    if (deadline != null) return !now.isBefore(deadline);
     final lastConfirmed = updated;
     return lastConfirmed != null &&
-        now.isAfter(lastConfirmed.add(const Duration(hours: 24)));
+        !now.isBefore(lastConfirmed.add(const Duration(hours: 24)));
   }
 
   String? get explicitQuantityBasis {

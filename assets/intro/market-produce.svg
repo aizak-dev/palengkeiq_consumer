@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="market-drawing" viewBox="0 0 480 300" fill="none" aria-hidden="true">
+          <g class="scene-art">
+            <g class="produce one">
+              <path d="M146 216c-12-16 4-29 16-17-1-22 22-24 25-4 13-14 28 0 19 17Z" fill="#70844e" />
+              <path d="m165 219 7-24m5 24 9-19" stroke="#c1cd93" stroke-width="2" stroke-linecap="round" />
+            </g>
+            <g class="produce two">
+              <circle cx="223" cy="210" r="12" fill="#d77c45" /><circle cx="245" cy="212" r="11" fill="#c9643c" />
+              <path d="m219 196 4 4 5-5m13 4 4 3 5-4" stroke="#6f8148" stroke-width="3" stroke-linecap="round" />
+            </g>
+            <g class="produce three">
+              <path d="M265 216c-2-20 8-26 16-12 9-16 22-4 16 12" fill="#9baf6b" />
+            </g>
+            </g>
+        </svg>
